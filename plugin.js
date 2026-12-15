@@ -134,6 +134,12 @@ function pickStream(playbackUrls) {
   const h = (playbackUrls || []).find(isHls);
   return h ? { url: h.url, mime: HLS } : void 0;
 }
+function allSources(playbackUrls) {
+  const list = playbackUrls || [];
+  const mp4s = list.filter((p) => isMp4(p) && height(p) > 0).sort((a, b) => height(b) - height(a)).map((p) => ({ url: p.url, mime: "video/mp4", height: height(p) }));
+  const h = list.find(isHls);
+  return (h ? [...mp4s, { url: h.url, mime: HLS }] : mp4s).slice(0, 8);
+}
 function expiresIn(url, nowMs = Date.now()) {
   const m = /[?&]Expires=(\d+)/.exec(url || "");
   return m ? Math.floor(Number(m[1]) - nowMs / 1e3 - 60) : void 0;
@@ -145,7 +151,7 @@ async function resolve(ref, opts) {
   const { video } = await op("VideoPlaybackQuery", { ...examples_default.VideoPlaybackQuery, id: m[1], includeCaptions: true }, opts?.timeoutMs ? { timeoutMs: opts.timeoutMs } : void 0);
   const picked = video && pickStream(video.playbackURLs);
   if (!picked) throw notFound();
-  const out = { ...picked };
+  const out = { ...picked, sources: allSources(video.playbackURLs) };
   const exp = expiresIn(picked.url);
   if (exp > 0) out.expiresInSeconds = exp;
   if (video.runtime?.value > 0) out.durationMs = video.runtime.value * 1e3;
@@ -296,7 +302,9 @@ async function proto_imdb_trailer({ id }) {
     thumbnail: t.thumbnail,
     url: stream.url,
     mime: stream.mime,
-    expiresInSeconds: stream.expiresInSeconds
+    expiresInSeconds: stream.expiresInSeconds,
+    sources: stream.sources,
+    subtitles: stream.subtitles
   });
 }
 async function proto_imdb_images({ id, after }) {

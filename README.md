@@ -29,7 +29,7 @@ const t = await kino.plugins.call("imdb", "trailer", { id: "tt0133093" });
 | `search` | `{ q: string, year: number? }` | `Title[]` (máx. 20, solo `tt…`) |
 | `title` | `{ id: string }` | `Title?` |
 | `cast` | `{ id: string }` | `Person[]` (máx. 20) |
-| `trailer` | `{ id: string }` | `Trailer?` |
+| `trailer` | `{ id: string }` | `Trailer?` (con todos los tamaños en `sources` y los `subtitles`) |
 | `images` | `{ id: string, after: string? }` | `{ images: Image[], next: string? }` |
 | `person` | `{ id: string }` | `PersonDetail?` |
 | `watch` | `{ id: string, country: string? }` | `WatchOption[]` |
@@ -43,7 +43,7 @@ Tipos (todo es opcional salvo `id` y el nombre):
 - `Title`: `id`, `title`, `kind` (`"movie"` o `"series"`), `year?`, `overview?`, `poster?`, `backdrop?`, `genres?`, `runtimeMinutes?`, `rating?`, `metascore?`, `directors?`, `trailerId?`.
 - `Person`: `id`, `name`, `image?`, `character?`.
 - `PersonDetail`: `id`, `name`, `image?`, `professions?`, `bio?` (≤ 1500 caracteres), `birthDate?`, `birthPlace?`, `deathDate?`, `knownFor?` (`Title[]`).
-- `Trailer`: `videoId`, `ref` (`video:vi…`, estable), `origin` (`kinotvapp/kino-plugin-imdb`), `name?`, `url?`, `mime?`, `expiresInSeconds?`, `thumbnail?`.
+- `Trailer`: `videoId`, `ref` (`video:vi…`, estable), `origin` (`kinotvapp/kino-plugin-imdb`), `name?`, `url?`, `mime?`, `expiresInSeconds?`, `sources?` (`[{url, mime, height?}]`: cada tamaño, MP4 de mayor a menor y al final el HLS, máx. 8; `url`/`mime` es la elección única de siempre), `subtitles?` (`[{lang, url, format}]`, `vtt` o `srt`), `thumbnail?`.
 - `Image`: `url`, `caption?`.
 - `WatchOption`: `provider`, `category`, `url?`, `logo?`, `price?`.
 - `CastMember`: `id`, `name`, `image?`, `job`, `character?`, `episodes?`.
