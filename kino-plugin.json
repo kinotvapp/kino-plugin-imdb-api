@@ -1,0 +1,112 @@
+{
+  "id": "imdbapi",
+  "name": "API KIMDb",
+  "description": "Datos de IMDb para otros plugins de Kino: fichas, reparto, tráileres, imágenes y personas. Sin interfaz.",
+  "version": "1.0.0",
+  "apiVersion": 20,
+  "entry": "plugin.js",
+  "icon": "icon.png",
+  "author": "kinotvapp",
+  "homepage": "https://github.com/kinotvapp/kino-plugin-imdb-api",
+  "color": "#F5C518",
+  "hosts": [
+    "caching.graphql.imdb.com",
+    "v3.sg.media-imdb.com"
+  ],
+  "provides": {
+    "imdb": {
+      "summary": "Fichas, tráileres, imágenes y actores de IMDb",
+      "calls": {
+        "search": {
+          "in": {
+            "q": "string",
+            "year": "number?"
+          },
+          "out": "Title[]"
+        },
+        "title": {
+          "in": {
+            "id": "string"
+          },
+          "out": "Title?"
+        },
+        "cast": {
+          "in": {
+            "id": "string"
+          },
+          "out": "Person[]"
+        },
+        "trailer": {
+          "in": {
+            "id": "string"
+          },
+          "out": "Trailer?"
+        },
+        "images": {
+          "in": {
+            "id": "string",
+            "after": "string?"
+          },
+          "out": {
+            "images": "Image[]",
+            "next": "string?"
+          }
+        },
+        "person": {
+          "in": {
+            "id": "string"
+          },
+          "out": "PersonDetail?"
+        }
+      },
+      "types": {
+        "Title": {
+          "id": "string",
+          "title": "string",
+          "kind": "string",
+          "year": "number?",
+          "overview": "string?",
+          "poster": "string?",
+          "backdrop": "string?",
+          "genres": "string[]?",
+          "runtimeMinutes": "number?",
+          "rating": "number?",
+          "metascore": "number?",
+          "directors": "string[]?",
+          "trailerId": "string?"
+        },
+        "Person": {
+          "id": "string",
+          "name": "string",
+          "image": "string?",
+          "character": "string?"
+        },
+        "PersonDetail": {
+          "id": "string",
+          "name": "string",
+          "image": "string?",
+          "professions": "string[]?",
+          "bio": "string?",
+          "birthDate": "string?",
+          "birthPlace": "string?",
+          "deathDate": "string?",
+          "knownFor": "Title[]?"
+        },
+        "Trailer": {
+          "videoId": "string",
+          "ref": "string",
+          "origin": "string",
+          "name": "string?",
+          "url": "string?",
+          "mime": "string?",
+          "expiresInSeconds": "number?",
+          "thumbnail": "string?"
+        },
+        "Image": {
+          "url": "string",
+          "caption": "string?"
+        }
+      }
+    }
+  }
+}

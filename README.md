@@ -1,0 +1,56 @@
+# API KIMDb
+
+Plugin de Kino **sin interfaz**: solo entrega datos de IMDb (fichas, tráileres, imágenes y actores) a otros plugins, a través de la puerta `imdb`. Kino hace de intermediario (`kino.plugins.call`); tu plugin no necesita conocer los hosts ni las consultas de IMDb.
+
+El código vive en kinotvapp/kino-plugin-imdb; esta carpeta se genera con `npm run build:api`.
+
+## Instalación
+
+**Instala API KIMDb desde GitHub** (`kinotvapp/kino-plugin-imdb-api`). Kino encuentra al proveedor por la dirección de GitHub desde la que se instaló: si lo importas desde un archivo `.kinoplugin`, los demás plugins no lo encuentran y reciben `provider_missing`. El `.kinoplugin` de `dist/` es solo para desarrollo local.
+
+## Usarlo desde tu plugin
+
+En tu `kino-plugin.json`:
+
+```json
+"consumes": { "imdb": { "repo": "kinotvapp/kino-plugin-imdb-api", "door": "imdb", "calls": ["search", "title", "cast", "trailer", "images", "person"] } }
+```
+
+Y en el código:
+
+```js
+const t = await kino.plugins.call("imdb", "trailer", { id: "tt0133093" });
+```
+
+## Llamadas
+
+| Llamada | Entrada | Salida |
+|---|---|---|
+| `search` | `{ q: string, year: number? }` | `Title[]` (máx. 20, solo `tt…`) |
+| `title` | `{ id: string }` | `Title?` |
+| `cast` | `{ id: string }` | `Person[]` (máx. 20) |
+| `trailer` | `{ id: string }` | `Trailer?` |
+| `images` | `{ id: string, after: string? }` | `{ images: Image[], next: string? }` |
+| `person` | `{ id: string }` | `PersonDetail?` |
+
+`id` es `tt…` (títulos) o `nm…` (personas); `person` pide `nm…`, `images` acepta ambos. Un id con formato inválido llega a tu plugin como error `provider_failed` (el código por el que debes comparar).
+
+Tipos (todo es opcional salvo `id` y el nombre):
+
+- `Title`: `id`, `title`, `kind` (`"movie"` o `"series"`), `year?`, `overview?`, `poster?`, `backdrop?`, `genres?`, `runtimeMinutes?`, `rating?`, `metascore?`, `directors?`, `trailerId?`.
+- `Person`: `id`, `name`, `image?`, `character?`.
+- `PersonDetail`: `id`, `name`, `image?`, `professions?`, `bio?` (≤ 1500 caracteres), `birthDate?`, `birthPlace?`, `deathDate?`, `knownFor?` (`Title[]`).
+- `Trailer`: `videoId`, `ref` (`video:vi…`, estable), `origin` (`kinotvapp/kino-plugin-imdb`), `name?`, `url?`, `mime?`, `expiresInSeconds?`, `thumbnail?`.
+- `Image`: `url`, `caption?`.
+
+## Cosas a tener en cuenta
+
+- **`null` significa «IMDb no lo tiene»** (`title`, `trailer`, `person`); `cast` y `search` devuelven `[]`. Un fallo real de IMDb lanza error.
+- **La `url` del tráiler caduca** (mira `expiresInSeconds`): no la guardes; vuelve a pedir el tráiler cuando la necesites.
+- **Reproducirlo en KIMDb:** una tarjeta con `origin` + `ref` del tráiler lo reproduce dentro de KIMDb (necesita KIMDb instalado). La `url` directa sirve sin KIMDb.
+- **Invitar a instalarlo:** declara `recommends` en tu manifiesto y ofrece `go.installPlugin` para que el usuario instale API KIMDb cuando falte.
+- El idioma y el país por defecto son los de KIMDb sin ajustes: `US` e idioma automático.
+
+## Aviso
+
+Los datos y marcas pertenecen a IMDb; este plugin no está afiliado a IMDb ni a Amazon.
