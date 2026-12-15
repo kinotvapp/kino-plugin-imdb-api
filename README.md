@@ -1,6 +1,6 @@
 # API KIMDb
 
-Plugin de Kino **sin interfaz**: solo entrega datos de IMDb (fichas, tráileres, imágenes y actores) a otros plugins, a través de la puerta `imdb`. Kino hace de intermediario (`kino.plugins.call`); tu plugin no necesita conocer los hosts ni las consultas de IMDb.
+Plugin de Kino **sin interfaz**: solo entrega datos de IMDb (fichas, tráileres, imágenes, actores, dónde verlo y reparto completo) a otros plugins, a través de la puerta `imdb`. Kino hace de intermediario (`kino.plugins.call`); tu plugin no necesita conocer los hosts ni las consultas de IMDb.
 
 El código vive en kinotvapp/kino-plugin-imdb; esta carpeta se genera con `npm run build:api`.
 
@@ -13,7 +13,7 @@ El código vive en kinotvapp/kino-plugin-imdb; esta carpeta se genera con `npm r
 En tu `kino-plugin.json`:
 
 ```json
-"consumes": { "imdb": { "repo": "kinotvapp/kino-plugin-imdb-api", "door": "imdb", "calls": ["search", "title", "cast", "trailer", "images", "person"] } }
+"consumes": { "imdb": { "repo": "kinotvapp/kino-plugin-imdb-api", "door": "imdb", "calls": ["search", "title", "cast", "trailer", "images", "person", "watch", "fullCast", "fromTmdb"] } }
 ```
 
 Y en el código:
@@ -32,6 +32,9 @@ const t = await kino.plugins.call("imdb", "trailer", { id: "tt0133093" });
 | `trailer` | `{ id: string }` | `Trailer?` |
 | `images` | `{ id: string, after: string? }` | `{ images: Image[], next: string? }` |
 | `person` | `{ id: string }` | `PersonDetail?` |
+| `watch` | `{ id: string, country: string? }` | `WatchOption[]` |
+| `fullCast` | `{ id: string, after: string? }` | `{ people: CastMember[], next: string? }` |
+| `fromTmdb` | `{ tmdb: number, kind: string }` | `TitleRef?` |
 
 `id` es `tt…` (títulos) o `nm…` (personas); `person` pide `nm…`, `images` acepta ambos. Un id con formato inválido llega a tu plugin como error `provider_failed` (el código por el que debes comparar).
 
@@ -42,6 +45,15 @@ Tipos (todo es opcional salvo `id` y el nombre):
 - `PersonDetail`: `id`, `name`, `image?`, `professions?`, `bio?` (≤ 1500 caracteres), `birthDate?`, `birthPlace?`, `deathDate?`, `knownFor?` (`Title[]`).
 - `Trailer`: `videoId`, `ref` (`video:vi…`, estable), `origin` (`kinotvapp/kino-plugin-imdb`), `name?`, `url?`, `mime?`, `expiresInSeconds?`, `thumbnail?`.
 - `Image`: `url`, `caption?`.
+- `WatchOption`: `provider`, `category`, `url?`, `logo?`, `price?`.
+- `CastMember`: `id`, `name`, `image?`, `job`, `character?`, `episodes?`.
+- `TitleRef`: `id`.
+
+Detalles de las llamadas nuevas:
+
+- `watch`: `country` es uno de `US`, `CA`, `GB`, `ES`, `MX` (por defecto `US`).
+- `fullCast`: páginas de 50, en una lista plana ordenada por `job`; pasa `next` como `after` para la siguiente página.
+- `fromTmdb`: `kind` es `movie` o `series`; devuelve `{ id }` con el `tt…` o `null`. Usa `kino.meta`, es decir la caché propia de Kino, así que normalmente no genera ninguna petición nueva a TMDB; solo guarda el `tt` durante 30 días.
 
 ## Cosas a tener en cuenta
 

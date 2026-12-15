@@ -1,8 +1,8 @@
 {
   "id": "imdbapi",
   "name": "API KIMDb",
-  "description": "Datos de IMDb para otros plugins de Kino: fichas, reparto, tráileres, imágenes y personas. Sin interfaz.",
-  "version": "1.0.0",
+  "description": "Datos de IMDb para otros plugins de Kino: fichas, reparto completo, tráileres, imágenes, personas, dónde verlo y búsqueda por id de TMDB. Sin interfaz.",
+  "version": "1.1.0",
   "apiVersion": 20,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -16,7 +16,7 @@
   ],
   "provides": {
     "imdb": {
-      "summary": "Fichas, tráileres, imágenes y actores de IMDb",
+      "summary": "Fichas, reparto, dónde verlo y TMDB→IMDb",
       "calls": {
         "search": {
           "in": {
@@ -58,6 +58,30 @@
             "id": "string"
           },
           "out": "PersonDetail?"
+        },
+        "watch": {
+          "in": {
+            "id": "string",
+            "country": "string?"
+          },
+          "out": "WatchOption[]"
+        },
+        "fullCast": {
+          "in": {
+            "id": "string",
+            "after": "string?"
+          },
+          "out": {
+            "people": "CastMember[]",
+            "next": "string?"
+          }
+        },
+        "fromTmdb": {
+          "in": {
+            "tmdb": "number",
+            "kind": "string"
+          },
+          "out": "TitleRef?"
         }
       },
       "types": {
@@ -106,6 +130,24 @@
         "Image": {
           "url": "string",
           "caption": "string?"
+        },
+        "TitleRef": {
+          "id": "string"
+        },
+        "WatchOption": {
+          "provider": "string",
+          "category": "string",
+          "url": "string?",
+          "logo": "string?",
+          "price": "string?"
+        },
+        "CastMember": {
+          "id": "string",
+          "name": "string",
+          "image": "string?",
+          "job": "string",
+          "character": "string?",
+          "episodes": "number?"
         }
       }
     }
