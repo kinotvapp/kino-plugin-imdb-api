@@ -8,6 +8,7 @@
   "icon": "icon.png",
   "author": "kinotvapp",
   "homepage": "https://github.com/kinotvapp/kino-plugin-imdb-api",
+  "discoverable": false,
   "color": "#F5C518",
   "hosts": [
     "caching.graphql.imdb.com",
