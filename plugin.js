@@ -353,7 +353,80 @@ async function proto_imdb_fromTmdb({ tmdb, kind }) {
   });
   return tt ? { id: tt } : null;
 }
+
+// src/meta.js
+var QUERY = `query KinoMeta($id: ID!) { title(id: $id) {
+  titleText { text } releaseYear { year }
+  primaryImage { url } plot { plotText { plainText } }
+  titleGenres { genres(limit: 5) { genre { text } } }
+  runtime { seconds }
+  ratingsSummary { aggregateRating }
+  metacritic { metascore { score } }
+  principalCreditsV2(filter: { mode: "TOP_CAST" }) { credits(limit: 20) { name { nameText { text } primaryImage { url } } creditedRoles(first: 1) { edges { node { characters(first: 1) { edges { node { name } } } } } } } }
+} }`;
+var HALF_DAY2 = 12 * 3600 * 1e3;
+var build = (t) => {
+  const ratings = [];
+  const imdb = t.ratingsSummary && t.ratingsSummary.aggregateRating;
+  if (imdb != null) ratings.push({ source: "imdb", value: imdb });
+  const mc = t.metacritic && t.metacritic.metascore && t.metacritic.metascore.score;
+  if (mc != null) ratings.push({ source: "metacritic", value: mc });
+  const cast = (t.principalCreditsV2 && t.principalCreditsV2[0] && t.principalCreditsV2[0].credits || []).slice(0, 20).map((c) => {
+    const name = c.name && c.name.nameText && c.name.nameText.text;
+    if (!name) return null;
+    const character = edges(c.creditedRoles).map((r) => edges(r.characters)[0]).find(Boolean)?.name;
+    const photo = imageUrl(c.name.primaryImage && c.name.primaryImage.url, 200);
+    return { name, ...character && { character }, ...photo && { photo } };
+  }).filter(Boolean);
+  const secs = t.runtime && t.runtime.seconds;
+  const poster = imageUrl(t.primaryImage && t.primaryImage.url, 600);
+  const genres = (t.titleGenres && t.titleGenres.genres || []).map((g) => g.genre && g.genre.text).filter(Boolean);
+  const out = {
+    title: t.titleText && t.titleText.text,
+    overview: t.plot && t.plot.plotText && t.plot.plotText.plainText,
+    poster,
+    backdrop: imageUrl(t.primaryImage && t.primaryImage.url, 1280),
+    year: t.releaseYear && t.releaseYear.year != null ? String(t.releaseYear.year) : void 0,
+    genres,
+    runtimeMinutes: secs ? Math.round(secs / 60) : void 0,
+    ratings,
+    cast
+  };
+  for (const k of Object.keys(out)) if (out[k] == null || out[k] === "") delete out[k];
+  return out;
+};
+var meta = async (query) => {
+  const id = query && query.ids && query.ids.imdb;
+  if (!/^tt\d+$/.test(id || "")) return null;
+  return cached(`imdb.meta.${id}`, HALF_DAY2, async () => {
+    const data = await gql(QUERY, { id }, { timeoutMs: 5e3 });
+    return data && data.title ? build(data.title) : null;
+  });
+};
+
+// src/trailer.js
+async function trailer(title) {
+  const id = typeof title === "string" ? (/^title:(tt\d+)(?::|$)/.exec(title) || [])[1] : title?.ids?.imdb;
+  if (!/^tt\d+$/.test(id || "")) return null;
+  const t = await proto_imdb_trailer({ id });
+  const sources = t?.sources || t?.url && [{ url: t.url, mime: t.mime }];
+  if (!sources) return null;
+  return { sources, subtitles: t.subtitles, thumbnail: t.thumbnail, expiresInSeconds: t.expiresInSeconds, title: t.name };
+}
+
+// src/api.js
+async function kimdbIsOn() {
+  try {
+    await kino.plugins.setupStatus("kinotvapp/kino-plugin-imdb");
+  } catch (e) {
+    return !!e && e.code === "no_setup";
+  }
+  return true;
+}
+var meta2 = async (query) => await kimdbIsOn() ? null : meta(query);
+var trailer2 = async (title) => await kimdbIsOn() ? null : trailer(title);
 export {
+  meta2 as meta,
   proto_imdb_cast,
   proto_imdb_fromTmdb,
   proto_imdb_fullCast,
@@ -362,5 +435,6 @@ export {
   proto_imdb_search,
   proto_imdb_title,
   proto_imdb_trailer,
-  proto_imdb_watch
+  proto_imdb_watch,
+  trailer2 as trailer
 };

@@ -1,6 +1,16 @@
 # API KIMDb
 
-Plugin de Kino **sin interfaz**: solo entrega datos de IMDb (fichas, tráileres, imágenes, actores, dónde verlo y reparto completo) a otros plugins, a través de la puerta `imdb`. Kino hace de intermediario (`kino.plugins.call`); tu plugin no necesita conocer los hosts ni las consultas de IMDb.
+Plugin de catálogo para Kino con los datos de IMDb. Trabaja por detrás.
+
+## Qué hace
+
+- **Completa la ficha de cualquier título** que Kino reconozca en IMDb, sea del plugin que sea, con lo que IMDb tenga: imagen, descripción, año, géneros, duración, notas y reparto con fotos. Kino solo rellena lo que falte.
+- **Da el tráiler** en el Inicio del teléfono cuando el plugin del título no tiene uno (Kino 1.2.0 o superior).
+- **Le da datos de IMDb a otros plugins**: [cómo usarla desde el tuyo](#usarlo-desde-tu-plugin).
+
+No agrega filas al Inicio, ni búsqueda, ni pantalla, y no reproduce películas ni series. Se instala sola con los plugins que la usan, por eso no aparece al buscar plugins en Kino.
+
+Si también tienes **KIMDb** instalado y encendido, la ficha y el tráiler los da KIMDb: así no se le pide lo mismo dos veces a IMDb ni salen dos nombres. A los otros plugins les contesta igual en los dos casos.
 
 El código vive en kinotvapp/kino-plugin-imdb; esta carpeta se genera con `npm run build:api`.
 
@@ -9,6 +19,8 @@ El código vive en kinotvapp/kino-plugin-imdb; esta carpeta se genera con `npm r
 **Instala API KIMDb desde GitHub** (`kinotvapp/kino-plugin-imdb-api`). Kino encuentra al proveedor por la dirección de GitHub desde la que se instaló: si lo importas desde un archivo `.kinoplugin`, los demás plugins no lo encuentran y reciben `provider_missing`. El `.kinoplugin` de `dist/` es solo para desarrollo local.
 
 ## Usarlo desde tu plugin
+
+Los datos salen por la puerta `imdb`. Kino hace de intermediario (`kino.plugins.call`): tu plugin no necesita conocer los hosts ni las consultas de IMDb.
 
 En tu `kino-plugin.json`:
 

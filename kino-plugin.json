@@ -1,8 +1,8 @@
 {
   "id": "imdbapi",
   "name": "API KIMDb",
-  "description": "Datos de IMDb para otros plugins de Kino: fichas, reparto completo, tráileres, imágenes, personas, dónde verlo y búsqueda por id de TMDB. Sin interfaz.",
-  "version": "1.2.0",
+  "description": "Completa la ficha de cualquier título con lo que IMDb tenga: imagen, descripción, año, géneros, duración, notas y reparto con fotos. También da su tráiler. No agrega filas al Inicio, ni búsqueda, ni pantalla: trabaja por detrás y también le da datos a otros plugins.",
+  "version": "1.3.0",
   "apiVersion": 20,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -12,7 +12,22 @@
   "color": "#F5C518",
   "hosts": [
     "caching.graphql.imdb.com",
-    "v3.sg.media-imdb.com"
+    "v3.sg.media-imdb.com",
+    "imdb-video.media-imdb.com"
+  ],
+  "catalogOnly": true,
+  "capabilities": [
+    "meta"
+  ],
+  "enhancements": {
+    "40": {
+      "capabilities": [
+        "trailer"
+      ]
+    }
+  },
+  "trailerByIds": [
+    "imdb"
   ],
   "provides": {
     "imdb": {
