@@ -18,16 +18,16 @@ function sessionId() {
   }
   return id;
 }
-function dataLang() {
+function dataLang(asked = kino.lang) {
   const l = kino.config.get("language");
   if (l === "es" || l === "en") return l;
-  return String(kino.lang || "es").toLowerCase().startsWith("en") ? "en" : "es";
+  return String(asked || "es").toLowerCase().startsWith("en") ? "en" : "es";
 }
-function headers(country) {
+function headers(country, language) {
   return {
     "x-imdb-client-name": "imdb-app-android",
     "x-imdb-client-version": APP_VERSION,
-    "x-imdb-user-language": dataLang() === "en" ? "en-US" : "es-ES",
+    "x-imdb-user-language": language || (dataLang() === "en" ? "en-US" : "es-ES"),
     "x-imdb-user-country": country || kino.config.get("country") || "US",
     "content-type": "application/json",
     "x-amzn-sessionid": sessionId()
@@ -48,8 +48,8 @@ async function getJson(url, init) {
   if (!res.ok && !(json && json.data)) throw unavailable(`HTTP ${res.status}`);
   return json;
 }
-async function gql(query, variables = {}, { timeoutMs, country } = {}) {
-  const json = await getJson(GRAPHQL, { method: "POST", headers: headers(country), body: { json: { query, variables } }, ...timeoutMs ? { timeoutMs } : {} });
+async function gql(query, variables = {}, { timeoutMs, country, language } = {}) {
+  const json = await getJson(GRAPHQL, { method: "POST", headers: headers(country, language), body: { json: { query, variables } }, ...timeoutMs ? { timeoutMs } : {} });
   if (json && json.errors) kino.log("imdb graphql errors", JSON.stringify(json.errors).slice(0, 500));
   if (!json || !json.data) throw unavailable("no data");
   return json.data;
@@ -74,6 +74,13 @@ async function suggest(q, opts = {}) {
 }
 async function cached(key, ttlMs, fn, country) {
   key = `${key}|${dataLang()}|${country || kino.config.get("country") || "US"}`;
+  const hit = stored(key);
+  if (hit !== void 0) return hit;
+  const value = await fn();
+  if (value !== void 0) store(key, value, ttlMs);
+  return value;
+}
+function stored(key) {
   const hit = kino.storage.get(key);
   if (hit != null) {
     try {
@@ -81,15 +88,13 @@ async function cached(key, ttlMs, fn, country) {
     } catch (_) {
     }
   }
-  const value = await fn();
-  if (value !== void 0) {
-    try {
-      kino.storage.set(key, JSON.stringify(value), { ttlMs });
-    } catch (e) {
-      kino.log("imdb cache write failed", key, String(e && e.message));
-    }
+}
+function store(key, value, ttlMs) {
+  try {
+    kino.storage.set(key, JSON.stringify(value), { ttlMs });
+  } catch (e) {
+    kino.log("imdb cache write failed", key, String(e && e.message));
   }
-  return value;
 }
 
 // src/parse.js
@@ -355,54 +360,92 @@ async function proto_imdb_fromTmdb({ tmdb, kind }) {
 }
 
 // src/meta.js
-var QUERY = `query KinoMeta($id: ID!) { title(id: $id) {
-  titleText { text } releaseYear { year }
-  primaryImage { url } plot { plotText { plainText } }
+var FIELDS = `id titleText { text } releaseYear { year }
+  primaryImage { url width } plot { plotText { plainText } }
   titleGenres { genres(limit: 5) { genre { text } } }
   runtime { seconds }
   ratingsSummary { aggregateRating }
   metacritic { metascore { score } }
+  posters: images(first: $posters, filter: { types: ["poster"] }) { edges { node { url width languages { id } } } }
+  stills: images(first: $stills, filter: { types: ["still_frame"] }) { edges { node { url width height } } }`;
+var ONE = `query KinoMeta($id: ID!, $posters: Int!, $stills: Int!) { title(id: $id) { ${FIELDS}
   principalCreditsV2(filter: { mode: "TOP_CAST" }) { credits(limit: 20) { name { nameText { text } primaryImage { url } } creditedRoles(first: 1) { edges { node { characters(first: 1) { edges { node { name } } } } } } } }
 } }`;
+var MANY = `query KinoMetaMany($ids: [ID!]!, $posters: Int!, $stills: Int!) { titles(ids: $ids) { ${FIELDS} } }`;
 var HALF_DAY2 = 12 * 3600 * 1e3;
-var build = (t) => {
+var MAX_TITLES = 25;
+var MIN_POSTER = 500;
+var imdbId = (query) => /^tt\d+$/.test(query?.ids?.imdb || "") ? query.ids.imdb : null;
+function localeOf(lang) {
+  const english = dataLang(lang) === "en";
+  const chosen = kino.config.get("country");
+  const country = chosen && chosen !== "US" ? chosen : english ? "US" : "MX";
+  return { country, language: english ? "en-US" : country === "ES" ? "es-ES" : "es-MX" };
+}
+function posterOf(t, lang) {
+  const others = edges(t.posters).filter((p) => (p.languages || []).some((l) => l.id === lang));
+  return [t.primaryImage, ...others].find((p) => p && p.width >= MIN_POSTER)?.url;
+}
+function backdropOf(t) {
+  const ratio = (s) => s.width / s.height;
+  const wide = edges(t.stills).filter((s) => s.width >= 1280 && ratio(s) >= 1.5 && ratio(s) <= 2.4);
+  return (wide.find((s) => Math.abs(ratio(s) - 16 / 9) <= 0.1) || wide[0])?.url;
+}
+var castOf = (t) => (t.principalCreditsV2?.[0]?.credits || []).slice(0, 20).map((c) => {
+  const name = c.name && c.name.nameText && c.name.nameText.text;
+  if (!name) return null;
+  const character = edges(c.creditedRoles).map((r) => edges(r.characters)[0]).find(Boolean)?.name;
+  const photo = imageUrl(c.name.primaryImage && c.name.primaryImage.url, 200);
+  return { name, ...character && { character }, ...photo && { photo } };
+}).filter(Boolean);
+function build(t, { language }, widths) {
+  if (!t?.titleText?.text) return null;
   const ratings = [];
   const imdb = t.ratingsSummary && t.ratingsSummary.aggregateRating;
   if (imdb != null) ratings.push({ source: "imdb", value: imdb });
   const mc = t.metacritic && t.metacritic.metascore && t.metacritic.metascore.score;
   if (mc != null) ratings.push({ source: "metacritic", value: mc });
-  const cast = (t.principalCreditsV2 && t.principalCreditsV2[0] && t.principalCreditsV2[0].credits || []).slice(0, 20).map((c) => {
-    const name = c.name && c.name.nameText && c.name.nameText.text;
-    if (!name) return null;
-    const character = edges(c.creditedRoles).map((r) => edges(r.characters)[0]).find(Boolean)?.name;
-    const photo = imageUrl(c.name.primaryImage && c.name.primaryImage.url, 200);
-    return { name, ...character && { character }, ...photo && { photo } };
-  }).filter(Boolean);
   const secs = t.runtime && t.runtime.seconds;
-  const poster = imageUrl(t.primaryImage && t.primaryImage.url, 600);
-  const genres = (t.titleGenres && t.titleGenres.genres || []).map((g) => g.genre && g.genre.text).filter(Boolean);
   const out = {
-    title: t.titleText && t.titleText.text,
+    title: t.titleText.text,
     overview: t.plot && t.plot.plotText && t.plot.plotText.plainText,
-    poster,
-    backdrop: imageUrl(t.primaryImage && t.primaryImage.url, 1280),
+    poster: imageUrl(posterOf(t, language.slice(0, 2)), widths.poster),
+    backdrop: imageUrl(backdropOf(t), widths.backdrop),
     year: t.releaseYear && t.releaseYear.year != null ? String(t.releaseYear.year) : void 0,
-    genres,
+    genres: (t.titleGenres && t.titleGenres.genres || []).map((g) => g.genre && g.genre.text).filter(Boolean),
     runtimeMinutes: secs ? Math.round(secs / 60) : void 0,
-    ratings,
-    cast
+    ratings
   };
   for (const k of Object.keys(out)) if (out[k] == null || out[k] === "") delete out[k];
   return out;
-};
-var meta = async (query) => {
-  const id = query && query.ids && query.ids.imdb;
-  if (!/^tt\d+$/.test(id || "")) return null;
-  return cached(`imdb.meta.${id}`, HALF_DAY2, async () => {
-    const data = await gql(QUERY, { id }, { timeoutMs: 5e3 });
-    return data && data.title ? build(data.title) : null;
-  });
-};
+}
+async function meta(query) {
+  const id = imdbId(query);
+  if (!id) return null;
+  const locale = localeOf(query.lang);
+  return cached(`imdb.meta2.${locale.language}.${id}`, HALF_DAY2, async () => {
+    const { title } = await gql(ONE, { id, posters: 50, stills: 25 }, { timeoutMs: 5e3, ...locale });
+    const out = build(title, locale, { poster: 600, backdrop: 1280 });
+    return out && { ...out, cast: castOf(title) };
+  }, locale.country);
+}
+async function metaMany({ titles, lang } = {}) {
+  const locale = localeOf(lang);
+  const ids = (titles || []).map((t, i) => i < MAX_TITLES ? imdbId(t) : null);
+  const key = (id) => `imdb.many.${locale.language}.${locale.country}.${id}`;
+  const known = /* @__PURE__ */ new Map();
+  for (const id of ids) if (id && !known.has(id)) known.set(id, stored(key(id)));
+  const missing = [...known.keys()].filter((id) => known.get(id) === void 0);
+  if (missing.length) {
+    const found = await gql(MANY, { ids: missing, posters: 10, stills: 6 }, { timeoutMs: 8e3, ...locale });
+    const byId = new Map((found.titles || []).map((t) => [t?.id, t]));
+    for (const id of missing) {
+      known.set(id, build(byId.get(id), locale, { poster: "{width}", backdrop: "{width}" }));
+      if (byId.has(id)) store(key(id), known.get(id), HALF_DAY2);
+    }
+  }
+  return ids.map((id) => id ? known.get(id) : null);
+}
 
 // src/trailer.js
 async function trailer(title) {
@@ -411,22 +454,11 @@ async function trailer(title) {
   const t = await proto_imdb_trailer({ id });
   const sources = t?.sources || t?.url && [{ url: t.url, mime: t.mime }];
   if (!sources) return null;
-  return { sources, subtitles: t.subtitles, thumbnail: t.thumbnail, expiresInSeconds: t.expiresInSeconds, title: t.name };
+  return { sources, subtitles: t.subtitles, thumbnail: t.thumbnail, expiresInSeconds: t.expiresInSeconds, title: t.name, from: "IMDb" };
 }
-
-// src/api.js
-async function kimdbIsOn() {
-  try {
-    await kino.plugins.setupStatus("kinotvapp/kino-plugin-imdb");
-  } catch (e) {
-    return !!e && e.code === "no_setup";
-  }
-  return true;
-}
-var meta2 = async (query) => await kimdbIsOn() ? null : meta(query);
-var trailer2 = async (title) => await kimdbIsOn() ? null : trailer(title);
 export {
-  meta2 as meta,
+  meta,
+  metaMany,
   proto_imdb_cast,
   proto_imdb_fromTmdb,
   proto_imdb_fullCast,
@@ -436,5 +468,5 @@ export {
   proto_imdb_title,
   proto_imdb_trailer,
   proto_imdb_watch,
-  trailer2 as trailer
+  trailer
 };

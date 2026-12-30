@@ -17,7 +17,8 @@
   ],
   "catalogOnly": true,
   "capabilities": [
-    "meta"
+    "meta",
+    "storageLarge"
   ],
   "enhancements": {
     "40": {
